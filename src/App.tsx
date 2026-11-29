@@ -183,7 +183,31 @@ export default function App() {
 
     setStreamUrl(finalUrl)
     track('stream_loaded', { stream_url: url, via_proxy: finalUrl !== url })
+
+    // Keep ?url= in sync so the address bar is a shareable link to this stream
+    // and a refresh reloads what's on screen rather than a stale ?url=.
+    const pageUrl = new URL(window.location.href)
+    pageUrl.searchParams.set('url', url)
+    window.history.replaceState(null, '', pageUrl)
   }, [applyProxy, proxyUrl])
+
+  // Auto-load a stream passed as ?url=<m3u8> (e.g. a shared link). Ref guard
+  // so React StrictMode's double-invoked effect doesn't load it twice.
+  const autoLoaded = useRef(false)
+  useEffect(() => {
+    if (autoLoaded.current) return
+    autoLoaded.current = true
+    const param = new URLSearchParams(window.location.search).get('url')?.trim()
+    if (!param) return
+    try {
+      const { protocol } = new URL(param)
+      if (protocol !== 'http:' && protocol !== 'https:') return
+    } catch {
+      return // not an absolute URL — ignore
+    }
+    setUrlInput(param)
+    handleLoad(param)
+  }, [handleLoad])
 
   const handleMarkIn = useCallback(() => {
     const t = playerRef.current?.getCurrentTime() ?? 0

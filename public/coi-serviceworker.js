@@ -19,8 +19,19 @@ if (typeof window === "undefined") {
       return;
     }
 
+    // Under COEP: credentialless, a cross-origin no-cors response (e.g. a
+    // third-party <script> with no CORP header, like the feedback widget) is
+    // only allowed if the request carried no credentials. Requests re-issued
+    // from this worker keep the page's default credentials, so the browser
+    // blocks them with ERR_FAILED. Strip credentials, as upstream
+    // coi-serviceworker does in credentialless mode.
+    let request = event.request;
+    if (request.mode === "no-cors") {
+      request = new Request(request, { credentials: "omit" });
+    }
+
     event.respondWith(
-      fetch(event.request)
+      fetch(request)
         .then((response) => {
           // Opaque responses (status 0) can't have headers modified
           if (response.status === 0) {

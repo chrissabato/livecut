@@ -8,6 +8,7 @@ import { useFFmpeg } from './hooks/useFFmpeg'
 import { clipVideo, ExportProgress } from './lib/clipExporter'
 import { coversRange } from './lib/m3u8Parser'
 import { formatTimeForFilename } from './lib/formatTime'
+import { loadFeedbackWidget, openFeedback, setFeedbackMeta } from './lib/feedback'
 import { Clip } from './lib/types'
 
 declare const __APP_VERSION__: string
@@ -62,6 +63,26 @@ export default function App() {
     ? proxyOverride
     : proxyOverride || (import.meta.env.VITE_PROXY_URL ?? '')
   const [showSettings, setShowSettings] = useState(false)
+  const [feedbackReady, setFeedbackReady] = useState(false)
+
+  // Latest state for feedback submissions; read by the widget at submit time.
+  const feedbackContext = useRef<Record<string, unknown>>({})
+  feedbackContext.current = {
+    client: isDesktop ? 'desktop' : 'web',
+    desktop_version: window.livecut?.version || undefined,
+    desktop_platform: window.livecut?.platform,
+    stream_url: streamUrl || undefined,
+    via_proxy: usingProxy,
+    stream_error: streamError || undefined,
+    clip_count: clips.length,
+  }
+
+  useEffect(() => {
+    setFeedbackMeta(() => feedbackContext.current)
+    loadFeedbackWidget(__APP_VERSION__)
+      .then(() => setFeedbackReady(true))
+      .catch((err) => console.warn('[LiveCut] Feedback unavailable:', err))
+  }, [])
 
   useEffect(() => {
     if (proxyOverride) {
@@ -96,7 +117,15 @@ export default function App() {
   // Keyboard shortcuts: I = mark in, O = mark out
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!streamUrl || e.target instanceof HTMLInputElement) return
+      // composedPath()[0] sees through Shadow DOM (the feedback widget), where
+      // e.target is retargeted to the widget's host element.
+      const el = e.composedPath()[0]
+      const typing =
+        el instanceof HTMLInputElement ||
+        el instanceof HTMLTextAreaElement ||
+        el instanceof HTMLSelectElement ||
+        (el instanceof HTMLElement && el.isContentEditable)
+      if (!streamUrl || typing) return
       if (e.key === 'i' || e.key === 'I') handleMarkIn()
       if (e.key === 'o' || e.key === 'O') handleMarkOut()
     }
@@ -314,6 +343,16 @@ export default function App() {
           <span className="desktop-badge">desktop {window.livecut.version}</span>
         )}
         {usingProxy && <span className="proxy-badge">via proxy</span>}
+        {feedbackReady && (
+          <button
+            type="button"
+            className="feedback-trigger"
+            onClick={openFeedback}
+            title="Report a bug or request a feature"
+          >
+            Feedback
+          </button>
+        )}
         <button
           type="button"
           className="settings-trigger"

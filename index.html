@@ -14,6 +14,16 @@
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
+      // Tag every hit as desktop shell vs. plain web. window.livecut is set by the
+      // Electron preload (all desktop-v* releases) before any page script runs.
+      // Set before 'config' so the first page_view carries it. These need matching
+      // user-scoped custom dimensions in GA4 to show up in reports.
+      var lc = window.livecut;
+      gtag('set', 'user_properties', {
+        client: lc && lc.isDesktop ? 'desktop' : 'web',
+        desktop_version: (lc && lc.version) || '(none)',
+        desktop_platform: (lc && lc.platform) || '(none)'
+      });
       gtag('config', '__GA_MEASUREMENT_ID__');
     </script>
     <!-- GA:END -->
